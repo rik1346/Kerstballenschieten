@@ -92,6 +92,7 @@ canvas{width:100%;height:auto;display:block;touch-action:none;user-select:none;-
           <input id="name" type="text" maxlength="14" placeholder="Jouw naam" autocomplete="off">
           <button class="btn" id="bSave" type="button" style="margin-top:0">Opslaan</button>
         </div>
+        <p><small>Bij opslaan delen we je naam, score en apparaattype (zoals Android of iPhone, telefoon) in de gedeelde topscores.</small></p>
       </div>
       <p id="saveMsg"><small></small></p>
       <div class="row"><button class="btn alt" id="bAgain" type="button">Opnieuw spelen</button><button class="btn alt" id="bShopO" type="button">🛍 Winkel</button></div>
@@ -196,7 +197,7 @@ function byId(a,id){for(var k=0;k<a.length;k++)if(a[k].id===id)return a[k];retur
 var inv={bows:['hout'],arrows:['hout'],skins:['man']},eq={bow:'hout',arrow:'hout',skin:'man'};
 try{var j1=JSON.parse(ls('kb-inv')||'null');if(j1&&j1.bows&&j1.arrows&&j1.skins)inv=j1}catch(e){}
 try{var j2=JSON.parse(ls('kb-eq')||'null');if(j2&&j2.bow&&j2.arrow&&j2.skin)eq=j2}catch(e){}
-var s0=ls('kb-stars');st.stars=s0===null?100:(parseInt(s0,10)||0);st.earned=0;
+var s0=ls('kb-stars');st.stars=s0===null?100:(parseInt(s0,10)||0);st.earned=0;st.shots=0;st.totalHits=0;st.maxCombo=0;st.playTime=0;
 function EB(){return byId(BOWS,eq.bow)}function EA(){return byId(ARROWS,eq.arrow)}function ES(){return byId(SKINS,eq.skin)}
 function saveShop(){ls('kb-inv',JSON.stringify(inv));ls('kb-eq',JSON.stringify(eq));ls('kb-stars',String(st.stars))}
 function addStars(n){st.stars+=n;st.earned+=n;ls('kb-stars',String(st.stars))}
@@ -310,7 +311,7 @@ function buildTree(){
 }
 
 /* ---------- flow ---------- */
-function startGame(){st.level=1;st.score=0;st.earned=0;startLevel()}
+function startGame(){st.level=1;st.score=0;st.earned=0;st.shots=0;st.totalHits=0;st.maxCombo=0;st.playTime=0;startLevel()}
 function startLevel(){
   st.arrows=10+EB().extra;st.hits=0;st.combo=0;st.baubles=makeBaubles();st.arrow=null;st.stuck=[];st.parts=[];st.floats=[];
   st.wind=st.level>=2?(Math.random()<.5?-1:1)*rnd(.5,1)*Math.min(1.5*(st.level-1),12):0;
@@ -347,7 +348,7 @@ function fire(){
   if(st.charge<0.2)return;
   var v=power()*VMAX*EB().spd,a=st.aimEff;
   st.arrow={x:0,y:BOW_H,vx:v*Math.cos(a),vy:v*Math.sin(a),alive:true,trail:[],ft:0};
-  st.arrows--;hud();beep(260,.18,'sawtooth',.05,90);
+  st.arrows--;st.shots++;hud();beep(260,.18,'sawtooth',.05,90);
 }
 function baubleXY(b){
   var s=scl(st.level),ppm=PPM*s,baseY=GY-(1-s)*55,shx=st.shake*2.2*Math.sin(st.t*38);
@@ -387,7 +388,7 @@ function land(a,hit){
 function hitBauble(a,best){
   best.hit=true;st.hits++;st.shake=1;
   var base=50+10*st.level,mult=1+0.5*Math.min(st.combo,4),pts=Math.round(base*mult*(best.gold?3:1)*EA().pts);addStars(best.gold?15:5);
-  st.combo++;st.score+=pts;
+  st.combo++;st.score+=pts;st.totalHits++;if(st.combo>st.maxCombo)st.maxCombo=st.combo;
   var bs=baubleXY(best),rpx=bs.r;
   for(var i=0;i<20;i++){var an=rnd(0,6.28),sp=rnd(50,230);
     st.parts.push({shard:true,x:bs.x+Math.cos(an)*rpx*.5,y:bs.y+Math.sin(an)*rpx*.5,vx:Math.cos(an)*sp,vy:Math.sin(an)*sp-60,rot:rnd(0,6),vr:rnd(-12,12),sz:Math.max(2,rpx*rnd(.15,.38)),life:rnd(1,1.7),col:best.gold?'#ffd75a':best.col})}
@@ -445,6 +446,7 @@ function update(dt){
   st.aimEff=st.aim+wob*amp;
   var tk=Math.floor(st.t*4);if(tk!==st.wtick){st.wtick=tk;$('hWind').textContent=windText()}
   if(st.mode==='play'){
+    st.playTime+=dt;
     if(st.charging)st.charge+=dt;
     if(st.arrow&&st.arrow.alive)stepArrow(dt);
     else if(st.arrow&&st.endTimer>0){st.endTimer-=dt;if(st.endTimer<=0){st.endTimer=0;evaluate()}}
@@ -641,12 +643,12 @@ $('bShopClose').addEventListener('click',function(){showPanel(shopBack)});
 Array.prototype.forEach.call(document.querySelectorAll('.tab'),function(b){b.addEventListener('click',function(){shopTab=b.dataset.t;renderShop();$('shopList').scrollTop=0})});
 
 /* ---------- leaderboard ---------- */
-var db=null,rows=[];
+var SB_URL='https://gtihjsznnbdxhkzxilxu.supabase.co',SB_KEY='',VERSION='1.1',db=null,sbOn=false,rows=[];
 function localRows(){try{return JSON.parse(ls('kb-local')||'[]')}catch(e){return[]}}
 function renderBoard(){
   var ol=$('board');ol.textContent='';
-  var list=db?rows:localRows().sort(function(a,b){return b.score-a.score}).slice(0,10);
-  $('boardNote').textContent=db?'Gedeelde topscores van iedereen die dit spel speelt.':'Alleen scores van dit apparaat.';
+  var list=(db||sbOn)?rows:localRows().sort(function(a,b){return b.score-a.score}).slice(0,10);
+  $('boardNote').textContent=(db||sbOn)?'Gedeelde topscores van iedereen die dit spel speelt.':'Alleen scores van dit apparaat.';
   if(!list.length){var li=document.createElement('li');li.className='empty';li.textContent='Nog geen scores. Wees de eerste!';ol.appendChild(li);return}
   list.slice(0,10).forEach(function(r){
     var li=document.createElement('li'),n=document.createElement('span'),l=document.createElement('span'),s=document.createElement('span');
@@ -660,21 +662,63 @@ function subscribe(){
   var fb=function(){try{db.collection('scores').limit(200).onSnapshot(apply)}catch(e){}};
   try{db.collection('scores').orderBy('score','desc').limit(10).onSnapshot(apply,fb)}catch(e){fb()}
 }
+function sbHeaders(){var h={apikey:SB_KEY,'Content-Type':'application/json'};if(/^eyJ/.test(SB_KEY))h.Authorization='Bearer '+SB_KEY;return h}
+async function sbLoad(){
+  var r=await fetch(SB_URL+'/rest/v1/scores?select=name,score,level&order=score.desc&limit=10',{headers:sbHeaders()});
+  if(!r.ok)throw new Error('http '+r.status);
+  var j=await r.json();rows=(Array.isArray(j)?j:[]).filter(function(x){return x&&typeof x.score==='number'});renderBoard();
+}
+async function sbSave(entry){
+  var h=sbHeaders();h.Prefer='return=minimal';
+  var r=await fetch(SB_URL+'/rest/v1/scores',{method:'POST',headers:h,body:JSON.stringify(entry)});
+  if(!r.ok)throw new Error('http '+r.status);
+}
+function deviceInfo(){
+  var ua=navigator.userAgent||'',plat='Overig',br='Overig';
+  if(/Android/i.test(ua))plat='Android';
+  else if(/iPhone|iPad|iPod/i.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1))plat='iOS';
+  else if(/Windows/i.test(ua))plat='Windows';
+  else if(/CrOS/i.test(ua))plat='ChromeOS';
+  else if(/Mac OS X|Macintosh/i.test(ua))plat='macOS';
+  else if(/Linux/i.test(ua))plat='Linux';
+  if(/EdgA?\/|Edg\//.test(ua))br='Edge';
+  else if(/OPR\/|Opera/.test(ua))br='Opera';
+  else if(/SamsungBrowser/.test(ua))br='Samsung Internet';
+  else if(/Firefox|FxiOS/.test(ua))br='Firefox';
+  else if(/CriOS|Chrome\//.test(ua))br='Chrome';
+  else if(/Safari\//.test(ua))br='Safari';
+  var touch=false,inst=false;
+  try{touch=matchMedia('(pointer:coarse)').matches;inst=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true}catch(e){}
+  var side=Math.min(screen.width||0,screen.height||0);
+  return{platform:plat,browser:br,device_type:touch?(side>=600?'tablet':'telefoon'):'computer',layout:portrait?'staand':'liggend',installed:!!inst};
+}
+function clampInt(v,max){v=Math.round(Number(v)||0);return Math.max(0,Math.min(max,v))}
 async function saveScore(){
   if(st.saved)return;
   var name=($('name').value||'').trim().slice(0,14)||'Anoniem';ls('kb-name',name);
-  var entry={name:name,score:st.score,level:st.level,ts:Date.now()};
+  var info=deviceInfo();
+  var full={name:name,score:clampInt(st.score,1000000),level:Math.max(1,clampInt(st.level,200)),
+    platform:info.platform,browser:info.browser,device_type:info.device_type,layout:info.layout,installed:info.installed,
+    bow:EB().name.slice(0,30),arrow:EA().name.slice(0,30),skin:ES().name.slice(0,30),
+    shots:clampInt(st.shots,100000),hits:clampInt(st.totalHits,100000),max_combo:clampInt(st.maxCombo,100000),
+    stars_earned:clampInt(st.earned,1000000),duration_s:clampInt(st.playTime,86400),version:VERSION};
   st.saved=true;
-  var loc=localRows();loc.push(entry);loc.sort(function(a,b){return b.score-a.score});ls('kb-local',JSON.stringify(loc.slice(0,20)));
+  var loc=localRows();loc.push({name:name,score:st.score,level:st.level,ts:Date.now()});loc.sort(function(a,b){return b.score-a.score});ls('kb-local',JSON.stringify(loc.slice(0,20)));
   var msg='Opgeslagen op dit apparaat.';
-  if(db){try{await db.doc('scores/'+Date.now().toString(36)+Math.random().toString(36).slice(2,7)).set(entry);msg='Opgeslagen in de gedeelde topscores!'}
+  if(db){try{var d2=Object.assign({ts:Date.now()},full);await db.doc('scores/'+Date.now().toString(36)+Math.random().toString(36).slice(2,7)).set(d2);msg='Opgeslagen in de gedeelde topscores!'}
+    catch(e){msg='Delen is niet gelukt, wel opgeslagen op dit apparaat.'}}
+  else if(sbOn){try{await sbSave(full);msg='Opgeslagen in de gedeelde topscores!';sbLoad().catch(function(){})}
     catch(e){msg='Delen is niet gelukt, wel opgeslagen op dit apparaat.'}}
   $('saveRow').hidden=true;$('saveMsg').firstChild.textContent=msg;renderBoard();
 }
 renderBoard();
 (async function(){
   try{if(window.claude&&window.claude.use){db=await window.claude.use('db')}}catch(e){db=null}
-  if(db){subscribe()}renderBoard();
+  if(db){subscribe()}
+  else if(SB_KEY){
+    try{await sbLoad();sbOn=true;setInterval(function(){if(!document.hidden)sbLoad().catch(function(){})},30000)}catch(e){sbOn=false}
+  }
+  renderBoard();
 })();
 
 /* ---------- loop ---------- */
