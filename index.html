@@ -643,12 +643,12 @@ $('bShopClose').addEventListener('click',function(){showPanel(shopBack)});
 Array.prototype.forEach.call(document.querySelectorAll('.tab'),function(b){b.addEventListener('click',function(){shopTab=b.dataset.t;renderShop();$('shopList').scrollTop=0})});
 
 /* ---------- leaderboard ---------- */
-var SB_URL='https://gtihjsznnbdxhkzxilxu.supabase.co',SB_KEY='sb_publishable_lq1PstsVAvNXhMIUh1dCpQ_Dn-2OI03',VERSION='1.1',db=null,sbOn=false,rows=[];
+var SB_URL='https://gtihjsznnbdxhkzxilxu.supabase.co',SB_KEY='sb_publishable_lq1PstsVAvNXhMIUh1dCpQ_Dn-2OI03',VERSION='1.1',db=null,sbOn=false,sbErr='',rows=[];
 function localRows(){try{return JSON.parse(ls('kb-local')||'[]')}catch(e){return[]}}
 function renderBoard(){
   var ol=$('board');ol.textContent='';
   var list=(db||sbOn)?rows:localRows().sort(function(a,b){return b.score-a.score}).slice(0,10);
-  $('boardNote').textContent=(db||sbOn)?'Gedeelde topscores van iedereen die dit spel speelt.':'Alleen scores van dit apparaat.';
+  $('boardNote').textContent=(db||sbOn)?'Gedeelde topscores van iedereen die dit spel speelt.':('Alleen scores van dit apparaat.'+(sbErr?' (Database: '+sbErr+')':''));
   if(!list.length){var li=document.createElement('li');li.className='empty';li.textContent='Nog geen scores. Wees de eerste!';ol.appendChild(li);return}
   list.slice(0,10).forEach(function(r){
     var li=document.createElement('li'),n=document.createElement('span'),l=document.createElement('span'),s=document.createElement('span');
@@ -665,14 +665,15 @@ function subscribe(){
 function sbHeaders(){var h={apikey:SB_KEY,'Content-Type':'application/json'};if(/^eyJ/.test(SB_KEY))h.Authorization='Bearer '+SB_KEY;return h}
 async function sbLoad(){
   var r=await fetch(SB_URL+'/rest/v1/scores?select=name,score,level&order=score.desc&limit=10',{headers:sbHeaders()});
-  if(!r.ok)throw new Error('http '+r.status);
+  if(!r.ok)throw await sbFail(r);
   var j=await r.json();rows=(Array.isArray(j)?j:[]).filter(function(x){return x&&typeof x.score==='number'});renderBoard();
 }
 async function sbSave(entry){
   var h=sbHeaders();h.Prefer='return=minimal';
   var r=await fetch(SB_URL+'/rest/v1/scores',{method:'POST',headers:h,body:JSON.stringify(entry)});
-  if(!r.ok)throw new Error('http '+r.status);
+  if(!r.ok)throw await sbFail(r);
 }
+async function sbFail(r){var t='';try{var j=await r.json();t=j.message||j.hint||j.error||''}catch(e){}return new Error('HTTP '+r.status+(t?': '+t:''))}
 function deviceInfo(){
   var ua=navigator.userAgent||'',plat='Overig',br='Overig';
   if(/Android/i.test(ua))plat='Android';
@@ -707,8 +708,8 @@ async function saveScore(){
   var msg='Opgeslagen op dit apparaat.';
   if(db){try{var d2=Object.assign({ts:Date.now()},full);await db.doc('scores/'+Date.now().toString(36)+Math.random().toString(36).slice(2,7)).set(d2);msg='Opgeslagen in de gedeelde topscores!'}
     catch(e){msg='Delen is niet gelukt, wel opgeslagen op dit apparaat.'}}
-  else if(sbOn){try{await sbSave(full);msg='Opgeslagen in de gedeelde topscores!';sbLoad().catch(function(){})}
-    catch(e){msg='Delen is niet gelukt, wel opgeslagen op dit apparaat.'}}
+  else if(SB_KEY){try{await sbSave(full);sbOn=true;sbErr='';msg='Opgeslagen in de gedeelde topscores!';sbLoad().catch(function(){})}
+    catch(e){sbErr=e.message;msg='Delen is niet gelukt ('+e.message+'), wel opgeslagen op dit apparaat.'}}
   $('saveRow').hidden=true;$('saveMsg').firstChild.textContent=msg;renderBoard();
 }
 renderBoard();
@@ -716,7 +717,7 @@ renderBoard();
   try{if(window.claude&&window.claude.use){db=await window.claude.use('db')}}catch(e){db=null}
   if(db){subscribe()}
   else if(SB_KEY){
-    try{await sbLoad();sbOn=true;setInterval(function(){if(!document.hidden)sbLoad().catch(function(){})},30000)}catch(e){sbOn=false}
+    try{await sbLoad();sbOn=true;setInterval(function(){if(!document.hidden)sbLoad().catch(function(){})},30000)}catch(e){sbOn=false;sbErr=e.message}
   }
   renderBoard();
 })();
