@@ -71,7 +71,7 @@ canvas{width:100%;height:auto;display:block;touch-action:none;user-select:none;-
     <div class="panel" id="pTitle">
       <h2>Schiet de kerstballen!</h2>
       <p>Richt met je muis of vinger. Houd ingedrukt om de boog op te trekken en laat los om te schieten.</p>
-      <p><small>Hoe langer je optrekt, hoe meer kracht. Maar houd je te lang vol, dan gaat je hand trillen. Let ook op zwaartekracht, luchtweerstand en de wind (de windzak naast de boogschutter).</small></p>
+      <p><small>Je hebt maar 5 seconden per schot om te mikken. Hoe langer je optrekt, hoe meer kracht. Maar houd je te lang vol, dan gaat je hand trillen. Let ook op zwaartekracht, luchtweerstand en de wind (de windzak naast de boogschutter).</small></p>
       <p class="kb"><small>Toetsenbord: pijltjes omhoog/omlaag om te richten, spatiebalk ingedrukt houden en loslaten om te schieten. Gouden bal = driedubbele punten.</small></p>
       <p><small>Verdien ⭐ sterren en koop in de winkel bogen en pijlen met voordelen, en nieuwe skins.</small></p>
       <div class="row"><button class="btn" id="bStart" type="button">Start</button><button class="btn alt" id="bShopT" type="button">🛍 Winkel</button></div>
@@ -323,7 +323,7 @@ function startGame(){st.level=1;st.score=0;st.earned=0;st.shots=0;st.totalHits=0
 function startLevel(){
   st.arrows=10+EB().extra;st.hits=0;st.combo=0;st.baubles=makeBaubles();st.arrow=null;st.stuck=[];st.parts=[];st.floats=[];
   st.wind=st.level>=2?(Math.random()<.5?-1:1)*rnd(.5,1)*Math.min(1.5*(st.level-1),12):0;
-  st.paused=false;st.charging=false;st.charge=0;st.banner=2.4;st.endTimer=0;st.shake=0;st.mode='play';buildTree();hideOv();hud();
+  st.paused=false;st.aimT=AIM_T;st.charging=false;st.charge=0;st.banner=2.4;st.endTimer=0;st.shake=0;st.mode='play';buildTree();hideOv();hud();
 }
 function windText(){var w=windNow();return Math.abs(w)<.3?'windstil':(w>0?'→ ':'← ')+Math.abs(w).toFixed(1).replace('.',',')+' m/s'}
 function hud(){
@@ -334,7 +334,9 @@ function hud(){
 var curPanel='pTitle';
 function showPanel(id){curPanel=id;$('ov').style.display='flex';['pTitle','pCleared','pOver','pShop','pBoard'].forEach(function(p){$(p).hidden=(p!==id)})}
 function hideOv(){curPanel=null;$('ov').style.display='none'}
+var AIM_T=5;
 function evaluate(){
+  st.aimT=AIM_T;
   if(st.hits>=target(st.level)){
     var bonus=st.arrows*50;st.score+=bonus;addStars(20);st.mode='cleared';hud();
     $('cTitle').textContent='Level '+st.level+' gehaald!';
@@ -457,6 +459,14 @@ function update(dt){
   if(st.mode==='play'&&!st.paused){
     st.playTime+=dt;
     if(st.charging)st.charge+=dt;
+    if(!st.arrow&&!st.endTimer&&st.arrows>0&&st.banner<=0){
+      st.aimT-=dt;
+      if(st.aimT<=0){
+        st.aimT=AIM_T;
+        if(st.charging){if(st.charge<0.25)st.charge=0.25;fire()}
+        else{st.arrows--;st.combo=0;st.floats.push({x:AX+40,y:GY-120,t:1.3,txt:'Te laat!',miss:true});beep(150,.3,'square',.04,80);hud();evaluate()}
+      }
+    }
     if(st.arrow&&st.arrow.alive)stepArrow(dt);
     else if(st.arrow&&st.endTimer>0){st.endTimer-=dt;if(st.endTimer<=0){st.endTimer=0;evaluate()}}
   }
@@ -507,6 +517,13 @@ function draw(){
   if(st.banner>0&&st.mode==='play'){ctx.globalAlpha=Math.min(st.banner,1);ctx.fillStyle='#fff';ctx.font='bold '+(portrait?24:32)+'px system-ui,sans-serif';
     ctx.fillText('Level '+st.level+' · '+dist(st.level)+' meter',W/2-(portrait?0:60),60);ctx.globalAlpha=1}
   if(st.mode==='play')drawAimUI();
+  if(st.mode==='play'&&!st.arrow&&!st.endTimer&&st.arrows>0&&st.banner<=0&&!st.paused){
+    var f=Math.max(0,st.aimT/AIM_T),bw=portrait?150:200,bx=W/2-bw/2,low=st.aimT<=2;
+    ctx.fillStyle='rgba(8,24,40,.7)';ctx.fillRect(bx-2,16,bw+4,14);
+    ctx.fillStyle=low?(Math.floor(st.t*6)%2?'#ff5a5f':'#ffb3b5'):'#ffd166';ctx.fillRect(bx,18,bw*f,10);
+    ctx.fillStyle='#fff';ctx.font='bold 14px system-ui,sans-serif';ctx.textAlign='center';
+    ctx.fillText('⏱ '+Math.ceil(st.aimT)+' s',W/2,46);ctx.textAlign='start';
+  }
 }
 function drawStar(cx,sy,ppm){var r=ppm*.8;ctx.fillStyle='#ffd966';ctx.shadowColor='#ffd166';ctx.shadowBlur=16;ctx.beginPath();
   for(var j=0;j<10;j++){var rr=j%2?r*.45:r,an=-Math.PI/2+j*Math.PI/5;ctx.lineTo(cx+Math.cos(an)*rr,sy+Math.sin(an)*rr)}
