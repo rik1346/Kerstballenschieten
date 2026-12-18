@@ -643,7 +643,7 @@ $('bShopClose').addEventListener('click',function(){showPanel(shopBack)});
 Array.prototype.forEach.call(document.querySelectorAll('.tab'),function(b){b.addEventListener('click',function(){shopTab=b.dataset.t;renderShop();$('shopList').scrollTop=0})});
 
 /* ---------- leaderboard ---------- */
-var SB_URL='https://gtihjsznnbdxhkzxilxu.supabase.co',SB_KEY='',VERSION='1.1',db=null,sbOn=false,rows=[];
+var SB_URL='https://gtihjsznnbdxhkzxilxu.supabase.co',SB_KEY='sb_publishable_lq1PstsVAvNXhMIUh1dCpQ_Dn-2OI03',VERSION='1.1',db=null,sbOn=false,rows=[];
 function localRows(){try{return JSON.parse(ls('kb-local')||'[]')}catch(e){return[]}}
 function renderBoard(){
   var ol=$('board');ol.textContent='';
